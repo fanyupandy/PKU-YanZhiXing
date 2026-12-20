@@ -3,3 +3,4 @@ yan-status*.txt
 yan-diag*.txt
 .env*
 node_modules/
+dist/
