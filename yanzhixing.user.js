@@ -2,6 +2,8 @@
 // @name         燕知行 · 学习概览
 // @namespace    yzx.local.overview
 // @version      0.17.1
+// @license      MIT
+// @description  在北大教学网首页汇总课程作业、资料和录播，可随时切回原版。
 // @match        https://course.pku.edu.cn/*
 // @run-at       document-start
 // @noframes
