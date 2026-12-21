@@ -123,6 +123,8 @@
 - [wastzp](https://github.com/wastzp)
 - 陈民后
 
+也谢谢两位 AI 搭档 **ChatGPT（GPT-6.3 Astra）** 和 **Claude（Claude Opus 5.5）**，陪我们把原型做成了能在教学网上运行的插件。小组负责信息架构设计和功能取舍，两位 AI 协助编写代码、排查问题、运行模拟测试和整理演示素材。
+
 感谢 [PKU Art](https://github.com/zhuozhiyongde/PKU-Art) 给我们的启发。希望每次打开教学网，都能少翻几页，少一次「我到底交没交」的担心。
 
 ## 开源许可
