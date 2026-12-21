@@ -110,7 +110,18 @@
 
 ## 致谢
 
-来自北京大学信息架构设计与实践课程第 13 小组。感谢 [PKU Art](https://github.com/zhuozhiyongde/PKU-Art) 给我们的启发。希望每次打开教学网，都能少翻几页，少一次「我到底交没交」的担心。
+燕知行是北京大学「信息架构设计与实践」课程第 13 小组的课程作品。
+
+**插件开发与维护：** [pandywu](https://github.com/fanyupandy)（[fanyupandy@gmail.com](mailto:fanyupandy@gmail.com)）
+
+感谢以下四位组员参与前期原型设计，共同完成课程作业：
+
+- kyu（[kyu022401@gmail.com](mailto:kyu022401@gmail.com)）
+- [wulingchun0823](https://github.com/wulingchun0823)（[wulingchun0823@gmail.com](mailto:wulingchun0823@gmail.com)）
+- [wastzp](https://github.com/wastzp)
+- 陈民后
+
+感谢 [PKU Art](https://github.com/zhuozhiyongde/PKU-Art) 给我们的启发。希望每次打开教学网，都能少翻几页，少一次「我到底交没交」的担心。
 
 ## 开源许可
 
