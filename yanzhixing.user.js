@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         燕知行 · 学习概览
 // @namespace    yzx.local.overview
-// @version      0.17.1
+// @version      0.17.4
 // @license      MIT
 // @description  在北大教学网首页汇总课程作业、资料和录播，可随时切回原版。
 // @match        https://course.pku.edu.cn/*
@@ -361,7 +361,7 @@ const resume11=add($('#refresh').parentElement,'button','pill','返回作业');r
 hw.className='hw2';for(const m of root.querySelectorAll('[data-view=tasks] .muted,[data-view=course] .muted'))if(/原生提交区/.test(m.textContent))m.textContent='点作业查看要求，在本页提交';function mayClose(){return !(work&&(work.busy||(work.mode==='edit'&&work.picked)))||confirm('作业还没保存或还在等教学网回应，确定关闭燕知行？')}
 resume11.hidden=true;resume11.style.display='none';
 // 教学网「复查提交历史记录」页（uploadAssignment?mode=view）：右侧「作业详细信息」栏 —— 成绩 / 尝试（日期 + 分数）/ 提交（文件）
-function snap20(d,p){const s=text(d.body),f=d.querySelector('input[type=file]:not([disabled])');return {upload:!!f,inside:p?!!f&&p.box.contains(f):null,continue:hasContinue(d),attempt:/尝试|attempt/i.test(s),late:/逾期/.test(s),grade:/成绩/.test(s),ratio:/\d+(?:\.\d+)?\s*\/\s*\d+/.test(s),draft:/进行中|未提交|草稿保存于/.test(s),nested:q(d,'iframe,frame').length,parsed:!!p,scored:p?.atts.map(a=>!!a.score),drafts:p?.drafts.length,files:p?.panelFiles.length}}
+function snap20(d,p){const s=text(d.body),f=d.querySelector('input[type=file]:not([disabled])');return {upload:!!f,inside:p?!!f&&p.box.contains(f):null,continue:hasContinue(d),attempt:/尝试|attempt/i.test(s),late:/逾期/.test(s),grade:/成绩/.test(s),ratio:/\d+(?:\.\d+)?\s*\/\s*\d+/.test(s),draft:/进行中|未提交|草稿保存于/.test(s),nested:q(d,'iframe,frame').length,parsed:!!p,scored:p?.atts.map(a=>!!a.score),drafts:p?.drafts.length,files:p?.panelFiles.length,dates:p?.dates.length,reviewed:p?.reviewed,selectedLatest:p?.selectedLatest,selectors:q(d,'select').map(e=>[e.options.length,e.selectedIndex])}}
 function reviewPanel(d,scope){
  const DT=/(\d{2,4})-(\d{1,2})-(\d{1,2})\s*(上午|下午|AM|PM)?\s*(\d{1,2}):(\d{2})/gi;
  const skip=e=>e.closest('#contentDetails,#assignmentInstructions,.vtbegenerated');
@@ -384,24 +384,38 @@ function reviewPanel(d,scope){
  atts.sort((a,b)=>b.at.localeCompare(a.at));
  const continuing=hasContinue(d),real=[],drafts=[];
  if(atts.length===1&&!atts[0].draft&&!DR.test(s)&&files.length){const g=s.match(/尝试\s*[（(]\s*逾期\s*[）)]([\s\S]{0,100}?)提交/);const pair=g?.[1].match(/(\d+\.\d+)\s*\/\s*(\d+(?:\.\d+)?)/);if(pair&&!atts[0].score)atts[0].score=pair[1]+'/'+pair[2]}
- const newAttempt=q(d,'input[type=button],input[type=submit],button,a').some(e=>!e.disabled&&!e.closest('[hidden],[aria-hidden=true]')&&/^(开始新的|开始新的尝试|开始新的提交|start new(?: attempt| submission)?)$/i.test((e.value||text(e)||'').trim()));
- const reviewed=atts.length===1&&newAttempt&&!continuing&&!DR.test(s)&&files.some(f=>f.name!=='提交文本')&&/尝试/.test(s)&&/提交/.test(s);
+ const newAttempt=workActions(d).some(e=>/^(开始新的提交|开始新的尝试|开始新尝试|开始新的|重新提交|再次提交|start new submission|start new attempt|start new|resubmit)$/i.test(actionName(e)));
+ // 多次提交时，附件只属于当前选中的尝试，不能拿旧版本当新回执。
+ const picks=q(box,'select').filter(el=>Array.from(el.options).some(o=>new RegExp(DT.source,'i').test(text(o))));
+ const chosen=picks.length===1?picks[0].selectedOptions[0]:null;
+ const chosenDate=chosen&&new RegExp(DT.source,'i').exec(text(chosen));
+ const selectedLatest=!picks.length||!!(chosenDate&&toISO(chosenDate)===atts[0].at);
+ const distinct=new Set(atts.map(a=>a.at)).size===atts.length;
+ // 只允许交一次的作业交完后没有「开始新的」：只有一条尝试、没有上传框、没有「继续」、没有草稿字样，也算正式提交
+ // 没有上传框、没有「继续」、没有草稿字样：交完的复查页（包括只能交一次、或次数用完没有「开始新的」）
+ const noForm=!q(d,'input[type=file]:not([disabled])').length;
+ const reviewed=distinct&&selectedLatest&&(atts.length===1||!picks.length||picks.length===1&&atts.length===picks[0].options.length)&&(newAttempt||noForm)&&!continuing&&!DR.test(s)&&files.some(f=>f.name!=='提交文本')&&/尝试/.test(s)&&/提交/.test(s);
  for(const a of atts){
    if(a.score&&!a.draft){real.push(a);continue}
    if(a.draft){a.when=a.when.replace('提交于','草稿保存于');drafts.push(a);continue}
-   if(reviewed||a.score||(atts.length===1&&/提交成功|已成功提交|确认编号[:：]\s*\w+|submitted successfully|提交于\s*\d/i.test(s)))real.push(a);
+   if((reviewed&&(a===atts[0]||picks.length===1&&Array.from(picks[0].options).some(o=>{const m=new RegExp(DT.source,'i').exec(text(o));return m&&toISO(m)===a.at})))||a.score||(atts.length===1&&/提交成功|已成功提交|确认编号[:：]\s*\w+|submitted successfully|提交于\s*\d/i.test(s)))real.push(a);
  }
- return {box,reviewed,panelFiles:files,raw:s.slice(0,600),drafts,atts:real.map((a,i)=>({...a,title:'第 '+(real.length-i)+' 次提交',score:a.score||(i===0?grade:''),files:i===0&&a===atts[0]&&!drafts.length?files:[]}))}}
+ return {box,reviewed,flat:!picks.length&&distinct&&newAttempt&&!continuing&&!DR.test(s)&&atts.length>1&&/尝试/.test(s)&&/提交/.test(s)?atts[0]:null,dates:atts.map(a=>a.at),selectedLatest,panelFiles:files,raw:s.slice(0,600),drafts,atts:real.map((a,i)=>({...a,title:'第 '+(real.length-i)+' 次提交',score:a.score||(i===0?grade:''),files:i===0&&a===atts[0]&&!drafts.length?files:[]}))}}
 
 // 作业列表：「提交状态」和「截止/时效」是两个维度，各一个 chip（照网站 tasks.js 作业表）
 // 详情页分类：复查提交历史页 → 已提交（按最后一次尝试算按时/迟交）；有上传表单 → 未提交 / 草稿；都没有 → 未同步
-function hasContinue(d){return q(d,'input[type=button],input[type=submit],button,a').some(e=>/^(继续|继续编辑草稿|继续尝试|继续提交|continue)$/i.test((e.value||text(e)||'').trim()))}
+function workActions(d){return q(d,'input[type=button],input[type=submit],button,a,[role=button]').filter(e=>{
+ if(e.disabled||e.closest('[hidden],[aria-hidden=true],[aria-disabled=true],#contentDetails,#assignmentInstructions,.vtbegenerated,.feedback'))return false;
+ for(let n=e;n&&d.defaultView;n=n.parentElement){const c=d.defaultView.getComputedStyle(n);if(c.display==='none'||c.visibility==='hidden')return false}return true})}
+function actionName(e){return ((e.tagName==='INPUT'?e.value:text(e))||e.title||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ')}
+function continued(e){return /^(继续|继续编辑|继续编辑草稿|继续尝试|继续提交|continue|resume draft)$/i.test(actionName(e))}
+function hasContinue(d){return workActions(d).some(continued)}
 function readReview(d,scope,file){const p=reviewPanel(d,scope);if(!file)return p;
  if(p?.atts.some(a=>a.score)&&p.panelFiles.length&&/尝试/.test(p.raw)&&!p.box.contains(file))return p;
  return null}
 function subState(d,t){const file=d.querySelector('input[type=file]:not([disabled])');const P=readReview(d,d.body,file);t.subAt='';t.grade='';
  if(P?.atts.length){const last=P.atts[0];t.sub='done';t.subAt=last.at;t.grade=last.score||'';return}
- if(P?.drafts.length||!P&&hasContinue(d)||file&&(/草稿|draft/i.test(text(d.querySelector('#attemptInfo,.attemptInfo,#currentAttempt')))||/已保存草稿|草稿已保存|draft saved|删除标记/.test(text(file.form)))){t.sub='draft';return}
+ if(P?.drafts.length||hasContinue(d)||file&&(/草稿|draft/i.test(text(d.querySelector('#attemptInfo,.attemptInfo,#currentAttempt')))||/已保存草稿|草稿已保存|draft saved|删除标记/.test(text(file.form)))){t.sub='draft';return}
  t.sub=P?'unknown':file?'todo':'unknown'}
 const SUB={todo:'未提交',draft:'草稿 · 未提交',done:'已提交',unknown:'未同步'};
 function timeChip(x){const n=days(x.due);
@@ -460,7 +474,7 @@ function openWork(t){
  }
  const probe=add(tools,'button','','记录提交状态');probe.onclick=()=>{try{
  const d=frame.contentDocument,p=reviewPanel(d,d.body),f=d.querySelector('input[type=file]:not([disabled])');
- const info={version:'21',status:w.status,reads:w.trace20||[],now:snap20(d,p)};
+ const info={version:'0.17.4',status:w.status,reads:w.trace20||[],now:snap20(d,p),buttons:workActions(d).map(actionName).filter(Boolean).slice(0,30),panel:(p?.raw||'').slice(0,400)};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(info)],{type:'text/plain'}));a.download='yan-status.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch{probe.textContent='无法读取，请截图'}};
  const diag=add(tools,'button','','记录附件结构');diag.onclick=()=>{
   const F=w.form?.submit.form;if(!F){diag.textContent='请先继续编辑，再点记录';return}
@@ -472,32 +486,37 @@ function openWork(t){
  function due(){const [txt,c]=badge(w.due||t.due);return [txt,c]}
  function receiptLink(p,cls,label,href){const a=add(p,'a',cls,label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a}
  function myFiles(){mine.replaceChildren();if(!res.hidden){mine.hidden=true;return}const editable=!!w.form&&(w.mode==='edit'||w.status!=='done');const fs=editable?attachments():(w.panelFiles||[]);mine.hidden=!(w.status==='done'||w.status==='draft'||w.draftAfter||fs.length);if(mine.hidden)return;
- const header=add(mine,'div','ymline','');add(header,'h2','',editable?'本次附件':w.draftAfter||w.status==='draft'||w.status==='unknown'?'复查页文件':'我的提交文件');receiptLink(header,'ybtn primary','在教学网查看 ↗',t.href);
+ const header=add(mine,'div','ymline','');add(header,'h2','',editable?'本次附件':w.draftAfter&&w.savedDraft?'本次草稿附件':w.draftAfter||w.status==='draft'||w.status==='unknown'?'复查页文件':'我的提交文件');receiptLink(header,'ybtn primary','在教学网查看 ↗',t.href);
  for(const f of fs){const r=add(mine,'div','ymline ymfile','');if(editable&&!f.href)add(r,'span','ymname',f.name);else{receiptLink(r,'ymname',f.name,f.href||t.href);receiptLink(r,'ybtn ghost sm',f.href?'打开文件 ↗':'查看原件 ↗',f.href||t.href)}
  if(f.control){const x=btn(r,'ghost','×',()=>removeRow(f));x.style.cssText='font-size:22px;min-width:36px;padding:4px';x.title=f.action+'：'+f.name;x.setAttribute('aria-label',x.title);x.disabled=!!w.busy}}
  if(editable||!fs.length||w.draftAfter||w.status==='draft')add(mine,'div','hint',editable?(fs.length?'新选文件点 × 移除；已存草稿点 × 标记删除，再保存草稿。':'当前表单未读到附件。'):'请在教学网核对文件所属的尝试和提交状态。')}
- function drawBar(){w.syncPick?.();bar.replaceChildren();myFiles();add(bar,'span','chip s-'+w.status,w.draftAfter&&w.status==='done'?'有历史记录':S[w.status]);if(w.status!=='done'){const [x,c]=due();add(bar,'span','chip '+c,x)}if(w.draftAfter&&w.status==='done')add(bar,'span','chip s-draft','本次草稿未提交');if(w.msg)add(bar,'span','ymsg',w.msg)}
+ function drawBar(){w.syncPick?.();bar.replaceChildren();myFiles();add(bar,'span','chip s-'+w.status,w.draftAfter&&w.status==='done'?'已提交':S[w.status]);if(w.status!=='done'){const [x,c]=due();add(bar,'span','chip '+c,x)}if(w.draftAfter&&w.status==='done')add(bar,'span','chip s-draft','本次草稿未提交');if(w.msg)add(bar,'span','ymsg',w.msg)}
  function btn(p,cls,label,fn){const b=add(p,'button','ybtn '+cls,label);b.onclick=fn;return b}
+ function reloadWork(){if(w.busy||w.mode==='edit'||work!==w)return;
+  clearTimeout(w.delay);w.observer?.disconnect();w.wantForm=false;w.form=w.again=w.resume=w.start=null;w.msg='';w.status='loading';drawAct();frame.src=t.href;
+  clearTimeout(w.timer0);w.timer0=setTimeout(()=>{if(work===w&&w.status==='loading'){w.status='unknown';w.why='刷新超时，请在教学网核对。';drawBar();drawAct()}},12000)}
+ function reveal(){if(frame.hidden)rawBtn.click();frame.scrollIntoView({block:'center'})}
  function drawAct(){act.replaceChildren();act.className='box ycard'+(w.mode==='edit'?' yedit':' yact');
   if(w.mode==='edit')return drawEdit();
   const info=add(act,'div','yinfo','');const sp=()=>add(act,'span','ysp','');
   if(w.status==='loading'){add(info,'b','','正在读取提交状态…');add(info,'span','sub','从教学网打开这份作业');return}
+  if(w.status==='draft'||w.status==='unknown'||w.status==='done')btn(act,'ghost','刷新状态',reloadWork);
   if(w.status==='done'){add(info,'b','',w.atts?.length?'已提交 '+w.atts.length+' 次':'已提交');const la=w.atts?.[0];add(info,'span','sub',la?'最近一次：'+[la.files?.map(f=>f.name).join('、'),la.when,la.late,la.score&&'成绩 '+la.score].filter(Boolean).join(' · '):(w.history[0]||'提交记录以教学网为准'));sp();
    if(w.draftAfter)add(info,'span','sub ydraft','另有一份未提交的草稿'+(w.draftName?'：'+w.draftName:'')+(w.draftWhen?'（'+w.draftWhen+'）':'')+' · 草稿不算提交，请核对原件');
-   if(!canAgain())add(info,'span','sub','没在教学网页面上找到再次提交的入口，这份作业可能只允许交一次');
-   sp();if(canAgain())btn(act,'ghost',w.draftAfter?'继续编辑草稿':'再次提交',goEdit);btn(act,'primary','查看提交记录',()=>result(false));return}
+   if(!canAgain()&&w.draftAfter){btn(act,'ghost','查看原表单',reveal)}else if(!canAgain())add(info,'span','sub','没在教学网页面上找到再次提交的入口，这份作业可能只允许交一次');
+   sp();if(canAgain())btn(act,'ghost',w.draftAfter?'查看草稿':'再次提交',goEdit);btn(act,'primary','查看提交记录',()=>result(false));return}
   if(w.status==='unknown'){add(info,'b','','提交状态未同步');add(info,'span','sub',w.why||'没有在这一页找到上传表单，也没有读到提交记录。');sp();
-   const a=add(act,'a','ybtn ghost','去教学网查看 ↗');a.href=t.href;a.target='_blank';a.rel='noopener';return}
+   if(w.start)btn(act,'ghost','开始新的提交',goEdit);else btn(act,'ghost','查看原表单',reveal);const a=add(act,'a','ybtn ghost','去教学网查看 ↗');a.href=t.href;a.target='_blank';a.rel='noopener';return}
   add(info,'b','',w.status==='draft'?'有一份未提交的草稿':'还没有提交');add(info,'span','sub',w.status==='draft'?(w.draftName?w.draftName+' · ':'')+(w.draftWhen?w.draftWhen+' · ':'')+'草稿不算提交，还没有交':'准备好后在本页选择文件并提交');sp();
-  btn(act,'primary',w.status==='draft'?'继续编辑':'开始作业',goEdit)}
+  if(w.status==='draft'&&!canAgain())btn(act,'primary','查看原表单',reveal);else btn(act,'primary',w.status==='draft'?'查看草稿':'开始作业',goEdit)}
  // 能不能再交：本页就有上传表单，或复查页上有「开始新的提交 / 继续」入口
- function canAgain(){return !!(w.form||w.again)}
+ function canAgain(){return !!(w.form||w.again&&(!w.draftAfter||w.resume))}
  function goEdit(){if(w.ok){w.picked=null;w.check=null;w.ok='';w.comment=''}w.mode='edit';w.wantForm=false;myFiles();
   if(!w.form&&w.again){w.wantForm=true;w.prevAtts=w.atts;try{w.again.click()}catch{w.wantForm=false}
    clearTimeout(w.timerF);w.timerF=setTimeout(()=>{if(work===w&&w.wantForm){w.wantForm=false;w.mode='view';drawAct();w.msg='教学网没有打开新的提交表单，请去原站操作';drawBar()}},15000)}
   drawAct()}
  function drawEdit(){
-  add(act,'h2','',w.status==='done'?(w.draftAfter?'再次提交 · 草稿':'再次提交'):w.status==='draft'?'编辑草稿':'提交作业');
+  add(act,'h2','',w.status==='done'?(w.draftAfter?'编辑草稿':'再次提交'):w.status==='draft'?'编辑草稿':'提交作业');
   if(!w.form){add(act,'p','hint','正在打开教学网的提交表单…');const ab0=add(act,'div','yactbar','');add(ab0,'span','ysp','');btn(ab0,'ghost ycancel','取消',()=>{w.wantForm=false;w.mode='view';myFiles();drawAct()});return}
   if(w.draftAfter)add(act,'p','hint','当前编辑的是草稿，附件见上方「本次附件」。');
   const pick=add(act,'div','ypick','');const inp=document.createElement('input');inp.type='file';inp.hidden=true;inp.id='yzxFile';pick.append(inp);
@@ -533,13 +552,13 @@ function openWork(t){
   if(w.picked&&!w.check?.()){w.showErr('教学网尚未列出这个附件，已阻止发送。请稍候或用原表单核对。');return}
   const target=kind==='draft'?F.draft:F.submit;if(!target){w.showErr('教学网这页没有「'+(kind==='draft'?'保存草稿':'提交')+'」按钮，请在原页操作。');return}
   if(kind==='submit'&&!confirm('确认正式提交到教学网？\n\n'+t.title+'\n文件：'+names.join('、')))return;
-  w.expected=names;w.prior=(w.atts||[]).map(a=>a.at);
+  w.expected=names;w.prior=(w.atts||[]).map(a=>a.at);w.beforeSend=(w.atts||[]).slice();
   setComment();w.busy=kind;w.msg='';drawAct();
   w.timer=setTimeout(()=>{if(work===w&&w.busy){w.busy=false;drawAct();w.showErr?.('教学网 20 秒没有回应。请先去原站「查看提交记录」核对，不要直接再点一次。')}},20000);
   target.click()}
- function result(just){w.mode='view';res.hidden=false;for(const e of [bar,reqBox,mine,act,tools])e.hidden=true;ph.firstChild.textContent=just&&w.ok?'提交成功':'提交记录';res.replaceChildren();
+ function result(just){if(just&&!w.ok&&!w.rechecks&&w.expected?.length){recheck();return}w.mode='view';res.hidden=false;for(const e of [bar,reqBox,mine,act,tools])e.hidden=true;ph.firstChild.textContent=just&&w.ok?'提交成功':'提交记录';res.replaceChildren();
   if(just&&w.ok){const r=add(res,'div','yreceipt','');add(r,'span','ytick','✓');const d=add(r,'div','','');add(d,'b','','已收到 · '+(w.picked||'本次提交'));add(d,'span','',w.ok)}
-  else if(just){const r=add(res,'div','ywarn','');add(r,'b','','尚未确认提交');add(r,'span','','燕知行未能核实本次提交。'+(w.note||'选择文件、保存草稿都不算提交。')+'请在教学网提交记录里核对，确认没有再提交，不要重复点。')}
+  else if(just){const r=add(res,'div','ywarn','');add(r,'b','','尚未确认提交');add(r,'span','','燕知行未能核实本次提交。'+(w.note||'选择文件、保存草稿都不算提交。')+'请在教学网提交记录里核对，请勿重复提交。');const rb=btn(add(r,'div','yrecheck',''),'primary','↻ 刷新核对',recheck);rb.title='重新打开这份作业，读取教学网最新的提交记录（不会再提交一次）'}
   const sec=add(res,'section','box ycard yhist','');const h=add(sec,'div','ysec','');add(h,'h2','','提交历史');receiptLink(h,'ybtn ghost sm','查看原件 ↗',t.href);const A=w.atts||[];add(h,'span','sub',A.length?'共 '+A.length+' 次，最新在上，数据来自教学网':'');
   if(!A.length)add(sec,'div','empty muted',just&&w.ok?'本次回执见上方；更早的提交请去教学网核对。':'没有在教学网页面上读到提交历史，请去原站核对。');
   A.forEach((a,i)=>{const r=add(sec,'div','row yatt','');kind(r,'作业');const x=add(r,'div','tx','');const b=add(x,'b','',a.title);if(i===0)add(b,'em','ycur','最近记录');add(x,'small','',[a.when,a.late].filter(Boolean).join(' · ')||a.raw||'');if(a.files?.length){const fl=add(x,'div','yatt-f','');for(const f of a.files){receiptLink(fl,'ymname',f.name+' ↗',f.href||t.href)}}if(a.score)add(r,'span','chip s-done','成绩 '+a.score)});
@@ -547,9 +566,15 @@ function openWork(t){
   // 左：两个去别处看的文字链接；右：按钮（次要 ghost + 主要 primary），和提交卡「取消｜保存草稿｜正式提交」同一套排法
   btn(row,'link','查看作业详情',showDetail);const o=add(row,'a','ybtn link','去教学网核对 ↗');o.href=t.href;o.target='_blank';o.rel='noopener';add(row,'span','ysp','');
   const backLabel='返回'+({course:'本课作业',home:'学习概览',tasks:'作业与待办'}[before]||'作业与待办');
-  if(canAgain()){btn(row,'ghost',backLabel,()=>back.click());btn(row,'primary',w.draftAfter?'继续编辑草稿':'再次提交',()=>{showDetail();goEdit()})}else btn(row,'primary',backLabel,()=>back.click());
+  if(just&&!w.ok){btn(row,'ghost','刷新状态',()=>{showDetail();reloadWork()});btn(row,'ghost',backLabel,()=>back.click());btn(row,'primary','记录提交状态',()=>probe.click())}
+  else if(canAgain()){btn(row,'ghost',backLabel,()=>back.click());btn(row,'primary',w.draftAfter?'查看草稿':'再次提交',()=>{showDetail();goEdit()})}else btn(row,'primary',backLabel,()=>back.click());
   if(w.draftAfter)add(res,'p','hint','草稿不算提交，请到教学网核对有效记录。');
-  else if(canAgain())add(res,'p','hint','本作业允许再次提交，之前的记录都会保留。');dialog.scrollTop=0}
+  else if((!just||w.ok)&&canAgain())add(res,'p','hint','本作业允许再次提交，之前的记录都会保留。');dialog.scrollTop=0}
+ function recheck(){if(work!==w)return;w.rechecks=(w.rechecks||0)+1;w.busy='submit';w.ok='';w.note='';
+  w.mode='view';res.hidden=false;for(const e of [bar,reqBox,mine,act,tools])e.hidden=true;ph.firstChild.textContent='正在核对';res.replaceChildren();
+  const r=add(res,'div','ywarn','');add(r,'b','','正在读取教学网的提交记录…');add(r,'span','','燕知行在重新打开这份作业核对结果，几秒钟就好。不会再提交一次，请不要重复点提交。');
+  clearTimeout(w.timer);w.timer=setTimeout(()=>{if(work===w&&w.busy){w.busy=false;w.note='教学网 20 秒没有回应。';result(true)}},20000);
+  try{frame.contentWindow.location.replace(t.href)}catch{frame.src=t.href}}
  function rich(parent,src){const keep='table thead tbody tr th td ul ol li br p div b strong em i sub sup'.split(' ');
   function copy(p,n){if(n.nodeType===3){p.append(n.data);return}if(n.nodeType!==1||n.matches('script,style,iframe,object,svg,template,button,input,textarea,select,form,[hidden],[aria-hidden=true]'))return;
    const tag=n.localName;if(tag==='a'&&/\/bbcswebdav\//.test(n.getAttribute('href')||''))return;if(tag==='img'){add(p,'span','muted','[图片见教学网原页]');return}
@@ -585,15 +610,19 @@ function openWork(t){
   w.history=w.form?[]:[...new Set(q(scope,'#submissionHistory tr,.submissionHistory tr,#attemptInfo,.attemptInfo,.submissionDetails,#submissionReceipt,.submissionReceipt').filter(vis).map(clean).filter(s=>/提交成功|已成功提交|确认编号[:：]\s*\w+|submitted successfully/i.test(s)&&/\d/.test(s)&&!/草稿|未提交|进行中|draft|not submitted/i.test(s)))];
   w.atts=w.history.map((s,i)=>({title:'第 '+(w.history.length-i)+' 次提交',raw:s}));
   w.panelFiles=w.prevAtts?.flatMap(a=>a.files||[])||[];w.draftName='';if(P)w.atts=P.atts;if(P){w.raw=P.raw;w.panelFiles=P.panelFiles;}if(P&&P.drafts.length){w.draftAfter=true;w.draftWhen=P.drafts[0].when}
-  w.again=ctrls.concat(q(d,'a[href],a[onclick]')).filter(vis).find(e=>/^(开始新的提交|开始新的尝试|开始新尝试|开始新的|重新提交|再次提交|继续|继续编辑草稿|继续尝试|继续提交|start new submission|start new attempt|start new|continue|resubmit)$/i.test(label(e)))||null;
-  const draftHere=!P?.atts.length&&((P?P.drafts.length>0:false)||(!P&&w.again&&/^(继续|继续编辑草稿|继续尝试|继续提交|continue)$/i.test(label(w.again))));
+  const choices=workActions(d);
+  const resume=choices.find(continued);
+  w.start=choices.find(e=>/^(开始新的提交|开始新的尝试|开始新尝试|开始新的|重新提交|再次提交|start new submission|start new attempt|start new|resubmit)$/i.test(actionName(e)));
+  w.resume=resume;w.again=resume||w.start||null;
+  const savedFiles=w.form&&attachments().some(x=>x.action==='删除标记');
+  const draftHere=!!(resume||savedFiles||drafted||P?.drafts.length||w.savedDraft&&w.busy!=='submit'||(!P&&w.again&&/^(继续|继续编辑草稿|继续尝试|继续提交|continue)$/i.test(label(w.again))));
   if(draftHere)w.draftAfter=true;else if(P?.atts.length&&!P.drafts.length&&!drafted&&!bad&&w.busy!=='draft')w.draftAfter=false;
-  if(!w.atts.length&&w.prevAtts?.length)w.atts=w.prevAtts;else if(w.atts.length&&w.busy!=='draft')w.prevAtts=w.atts;
+  if(w.busy==='submit')w.atts=w.beforeSend;else if(draftHere&&w.prevAtts?.length)w.atts=w.prevAtts;else if(!w.atts.length&&w.prevAtts?.length)w.atts=w.prevAtts;else if(w.atts.length&&w.busy!=='draft')w.prevAtts=w.atts;
   const pageTxt=clean(scope);
-  const unclear=P&&!P.atts.length&&!P.drafts.length&&!drafted&&!w.busy;
-  if(unclear){w.draftAfter=false;w.draftWhen=''}
+  const unclear=!draftHere&&P&&!P.atts.length&&!P.drafts.length&&!drafted&&!w.busy;
+  if(unclear&&!draftHere){w.draftAfter=false;w.draftWhen=''}
   if(ok||w.atts.length)w.status='done';
-  else if(unclear){w.status='unknown';w.why='读到了复查记录，但无法确认是否正式提交。请在教学网查看。'}
+  else if(unclear&&!draftHere){w.status='unknown';w.why='读到了复查记录，但无法确认是否正式提交。请在教学网查看。'}
   else if(draftHere||w.draftAfter||drafted||w.busy==='draft'||w.form&&(attachments().some(x=>x.action==='删除标记')||/草稿|draft/i.test(text(d.querySelector('#attemptInfo,.attemptInfo,#currentAttempt')))))w.status='draft';
   else if(w.form)w.status='todo';
   else{w.status='unknown';w.why='这一页没有上传表单，也没有提交记录，可能是另一种作业或已过截止时间。'}
@@ -603,14 +632,24 @@ function openWork(t){
    if(bad){w.mode='edit';drawBar();drawAct();w.showErr(bad);return}
    const observed=(w.form?attachments():w.panelFiles).map(f=>f.name);
    const gotFile=(w.expected||[]).every(n=>{const i=observed.indexOf(n);if(i<0)return false;observed.splice(i,1);return true});
+   if(was==='submit'){w.savedDraft=false;w.draftAfter=draftHere;if(!ok)w.atts=w.beforeSend;}
    if(!gotFile&&was==='submit'){w.ok='';w.note='未核实附件，请先查原站记录，不要重复提交。';result(true);return}
    if(was==='draft'){
     if(!w.prevAtts?.length){w.atts=[];w.history=[]}else w.atts=w.prevAtts;
-    w.draftAfter=true;w.status=w.atts.length?'done':'draft';t.sub=w.status;w.picked=null;w.check=null;w.mode='view';
+    w.savedDraft=gotFile&&!!(drafted||resume||savedFiles||P?.drafts.length||w.expected.length);w.draftAfter=true;w.status=w.atts.length?'done':'draft';t.sub=w.status;w.picked=null;w.check=null;w.mode='view';
     w.msg=!gotFile?'未核实草稿附件，请在原站重新打开核对。':drafted?'草稿已保存，尚未正式提交':'已点保存草稿，请在教学网确认';drawBar();drawAct();return}
-   const current=P?.reviewed&&!drafted&&w.expected?.length&&w.again&&!draftHere&&!w.prior?.includes(P.atts[0].at)&&(!w.prior?.length||w.prior.every(at=>at&&at<P.atts[0].at));
-   w.ok=!drafted&&(ok||(current?'教学网复查页已记录：'+P.atts[0].when:''))||'';
-   if(w.ok){w.draftAfter=false;w.status=t.sub='done';t.subAt=P?.atts[0]?.at||'';w.msg='';w.picked=w.expected.join('、');w.check=null}else{w.draftAfter=!!(drafted||draftHere);w.msg=''}w.note=drafted?'教学网显示的是草稿：'+drafted+'。':'';drawBar();drawAct();result(true);return}
+   // 若原站平铺尝试，只有能逐项排除旧时间且只多一条时才确认。
+   const extra=P?.dates.filter(at=>!w.prior.includes(at))||[];
+   if(P?.flat&&gotFile&&!draftHere&&!w.form&&w.expected.length&&w.prior.length&&extra.length===1&&w.prior.every(at=>at&&P.dates.includes(at)&&at<extra[0])){
+    P.atts=[{...P.flat,files:P.panelFiles}];P.reviewed=true;
+   }
+   const current=P?.atts.length&&P.reviewed&&!drafted&&w.expected?.length&&w.again&&!draftHere&&!w.prior?.includes(P.atts[0].at)&&(!w.prior?.length||w.prior.every(at=>at&&at<P.atts[0].at));
+   w.ok=!drafted&&!draftHere&&!w.form&&(ok||(current?'教学网复查页已记录：'+P.atts[0].when:''))||'';
+   if(w.ok){
+    const fresh=current?P.atts.map(a=>w.beforeSend.find(b=>b.at===a.at)||a):[];
+    w.atts=[...fresh,...w.beforeSend.filter(a=>!fresh.some(b=>b.at&&b.at===a.at))].sort((a,b)=>(b.at||'').localeCompare(a.at||''));
+    w.atts.forEach((a,i)=>a.title='第 '+(w.atts.length-i)+' 次提交');w.prevAtts=w.atts;
+    w.draftAfter=false;w.status=t.sub='done';t.subAt=P?.atts[0]?.at||'';w.msg='';w.picked=w.expected.join('、');w.check=null}else{w.draftAfter=!!(drafted||draftHere);w.msg=''}w.note=drafted?'教学网显示的是草稿：'+drafted+'。':w.beforeSend.length?'下面是此前已核实的记录，不代表本次提交失败。':'';drawBar();drawAct();result(true);return}
   if(['todo','draft','done'].includes(w.status)){t.sub=w.status;if(w.atts?.[0]?.at){t.subAt=w.atts[0].at;t.grade=w.atts[0].score||''}}
   if(w.wantForm&&w.form){w.wantForm=false;clearTimeout(w.timerF);}
   if(w.mode==='edit'&&!w.form&&!w.wantForm)w.mode='view';drawBar();if(w.mode!=='edit'||!act.querySelector('.ypick'))drawAct()}
@@ -646,7 +685,7 @@ function openWork(t){
 .yframe{width:100%;height:72vh;border:1px solid #e4dadc;border-radius:14px;background:#fff}.yframe[hidden]{display:block!important;position:absolute;left:-9999px;width:1000px;height:800px;visibility:hidden}
 .yresult{display:grid;gap:22px}.yresult[hidden]{display:none}
 .yreceipt{display:flex;gap:14px;align-items:center;background:#e9f6ee;border:1px solid #bfe3cb;border-radius:14px;padding:16px 20px}.ytick{width:36px;height:36px;border-radius:50%;background:#15803d;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}.yreceipt b{display:block;color:#14532d}.yreceipt span:not(.ytick){font-size:13px;color:#2f5d3e}
-.ywarn{background:#fff6e5;border:1px solid #f3d9a4;border-radius:14px;padding:16px 20px}.ywarn b{display:block;color:#8a4b00}.ywarn span{font-size:13px;color:#6b4a1a}
+.ywarn{background:#fff6e5;border:1px solid #f3d9a4;border-radius:14px;padding:16px 20px}.yrecheck{margin-top:12px}.ywarn b{display:block;color:#8a4b00}.ywarn span{font-size:13px;color:#6b4a1a}
 .yhist{padding:0!important}.ysec{padding:16px 20px 8px;border-bottom:1px solid #efe8e9}.ysec h2{margin:0!important}.ysec .sub{font-size:12px;color:#5b5f68}.yatt{align-items:flex-start!important}.yatt-f{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}.yatt-f a,.yatt-f span{display:inline!important;padding:0!important;font-size:13px!important;font-weight:500!important;border:0!important;color:#8c1d2c;overflow-wrap:anywhere}.yatt-f span{color:#5b5f68}.yatt .chip{align-self:center}.yhist .empty{padding:16px 20px}.ycur{font-style:normal;font-size:11px;font-weight:700;color:#15803d;background:#ddf3e4;border-radius:5px;padding:1px 6px;margin-left:8px}
 @media(max-width:720px){.hw2{gap:18px;padding-top:16px}.hw2 .ph h1{font-size:21px}.hw2 .ycard{padding:16px}.ystatus{padding-left:14px}.yact .ybtn,.yrow .ybtn{flex:1 1 auto}.yedit .yactbar .ybtn:not(.link){flex:1}}
 `;root.append(st)})();
