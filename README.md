@@ -2,7 +2,7 @@
 
 **打开北大教学网，先看这周要交什么。**
 
-[安装方法](#安装) · [查看脚本](./yanzhixing.user.js) · [常见问题](#常见问题) · [更新记录](./CHANGELOG.md)
+[一键安装燕知行](https://github.com/fanyupandy/PKU-YanZhiXing/releases/latest/download/yanzhixing.user.js) · [安装方法](#安装) · [查看脚本](./yanzhixing.user.js) · [常见问题](#常见问题) · [更新记录](./CHANGELOG.md)
 
 燕知行是一个运行在[北京大学教学网](https://course.pku.edu.cn/)里的浏览器用户脚本。登录后，你可以把不同课程的作业放在一起看，也可以随时切回原站。无需另建账号。
 
@@ -21,7 +21,7 @@
 **不需要下载整个仓库，也不用打开控制台。** 每位同学只需在自己的浏览器中安装一次。
 
 1. 建议在电脑端 Chrome 或 Edge 安装 [Tampermonkey（篡改猴）](https://www.tampermonkey.net/)，按扩展提示允许用户脚本运行。
-2. 打开 [yanzhixing.user.js](./yanzhixing.user.js)，点击 **Raw**，在篡改猴页面确认安装。若只看到代码，可复制全文到篡改猴的「添加新脚本」，替换默认内容，保存并启用。
+2. 点击[一键安装燕知行](https://github.com/fanyupandy/PKU-YanZhiXing/releases/latest/download/yanzhixing.user.js)，在篡改猴页面确认安装。若浏览器直接下载文件，请在篡改猴管理面板中导入该文件。
 3. 登录[教学网](https://course.pku.edu.cn/)，回到首页，课程列表加载后自动进入燕知行。
 
 升级时只保留一个启用的燕知行主脚本。点「切换到原版」后，刷新仍保留原版。在课程或作业详情页看不到浮窗时，先返回教学网首页。点原站首页左上角的「回到燕知行」浮窗即可恢复。快捷键 `Alt + Shift + Y` 可双向切换；想停用，在篡改猴里关闭脚本并刷新。
