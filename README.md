@@ -59,7 +59,9 @@
 
 ## 反馈与参与
 
-遇到问题，请在仓库 **Issues → New issue** 里说明浏览器、脚本版本、操作步骤，以及原站和燕知行分别显示了什么。请勿公开姓名、学号、成绩、课程文件、完整链接或登录信息。
+遇到问题，优先在 [GitHub Issues](https://github.com/fanyupandy/PKU-YanZhiXing/issues) 点击 **New issue**， 里说明浏览器、脚本版本、操作步骤，以及原站和燕知行分别显示了什么。请勿公开姓名、学号、成绩、课程文件、完整链接或登录信息。
+
+没有 GitHub 账号，或问题不方便公开？可以发邮件到 [fanyupandy@gmail.com](mailto:fanyupandy@gmail.com)，标题建议写「燕知行反馈＋问题简述」。截图请先打码，邮件中也不要附上密码、验证码或登录凭据。
 
 脚本入口是 [yanzhixing.user.js](./yanzhixing.user.js)，不需要构建。修改后可先运行 `node --check yanzhixing.user.js` 检查语法，再用模拟数据核对草稿、按时提交、迟交和无法判断四种情况。请勿用真实作业试验提交或删除。
 
