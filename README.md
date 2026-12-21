@@ -7,6 +7,8 @@
 
 **打开北大教学网，先看这周要交什么。**
 
+> **目前推荐在电脑端使用。** 手机端已有基础布局，但尚未完成真机测试。我们计划在 2027 年寒假继续完善移动端适配，并补充手机安装指南。
+
 [一键安装](https://github.com/fanyupandy/PKU-YanZhiXing/releases/latest/download/yanzhixing.user.js) · [安装方法](#安装) · [功能一览](#功能一览) · [常见问题](#常见问题) · [更新记录](./CHANGELOG.md)
 
 [▶ 观看燕知行演示短片（约 35 秒，MP4）](./docs/demo.mp4)
